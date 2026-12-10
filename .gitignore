@@ -1,0 +1,12 @@
+.env
+data/
+node_modules/
+dist/
+__pycache__/
+.venv/
+*.tsbuildinfo
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+.claude/
