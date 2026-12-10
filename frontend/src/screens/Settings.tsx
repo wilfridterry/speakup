@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Me } from "../api";
-import { attempt, haptic, showError } from "../tg";
+import { attempt, fullscreenSupported, fullscreenWanted, haptic, setFullscreen, showError } from "../tg";
 import { getTheme, setTheme, type Theme } from "../theme";
 
 const LEVELS: [string, string][] = [
@@ -21,6 +21,7 @@ const THEMES: [Theme, string][] = [
 export default function Settings() {
   const [me, setMe] = useState<Me | null>(null);
   const [theme, setThemeState] = useState<Theme>(getTheme());
+  const [fullscreen, setFs] = useState(fullscreenWanted());
   useEffect(() => {
     api.me().then(setMe).catch(showError);
   }, []);
@@ -65,6 +66,21 @@ export default function Settings() {
           </button>
         ))}
       </div>
+
+      {fullscreenSupported() && (
+        <label className="row">
+          <input
+            type="checkbox"
+            checked={fullscreen}
+            onChange={(e) => {
+              setFullscreen(e.target.checked);
+              setFs(e.target.checked);
+              haptic("select");
+            }}
+          />
+          Во весь экран
+        </label>
+      )}
 
       <div className="label">Напоминание в Telegram</div>
       <select

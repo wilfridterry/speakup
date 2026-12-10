@@ -129,7 +129,7 @@ export default function Home({ nav }: { nav: Nav }) {
 
       {decks.length === 0 && (
         <button className="card dashed" onClick={() => nav.push({ name: "new" })}>
-          ✨ Выбери тему — ИИ составит карточки
+          ✨ Выбери тему, и ИИ составит карточки
         </button>
       )}
 

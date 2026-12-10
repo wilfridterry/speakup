@@ -23,6 +23,11 @@ type WebApp = {
   showAlert(message: string, cb?: () => void): void;
   disableVerticalSwipes?: () => void;
   isVersionAtLeast?: (version: string) => boolean;
+  platform?: string;
+  isFullscreen?: boolean;
+  requestFullscreen?: () => void;
+  exitFullscreen?: () => void;
+  lockOrientation?: () => void;
   setHeaderColor?: (color: string) => void;
   setBackgroundColor?: (color: string) => void;
   onEvent?: (event: string, cb: () => void) => void;
@@ -73,9 +78,39 @@ export async function attempt(action: () => Promise<unknown>): Promise<boolean> 
   }
 }
 
+const MOBILE = ["ios", "android", "android_x"];
+
+/** Fullscreen is available in Telegram 8.0+ on phones (on desktop it would cover the whole monitor). */
+export function fullscreenSupported(): boolean {
+  return !!tg?.initData && !!tg.isVersionAtLeast?.("8.0") && MOBILE.includes(tg.platform ?? "");
+}
+
+export function fullscreenWanted(): boolean {
+  return localStorage.getItem("fullscreen") !== "0"; // on by default
+}
+
+export function setFullscreen(on: boolean) {
+  localStorage.setItem("fullscreen", on ? "1" : "0");
+  if (!fullscreenSupported()) return;
+  try {
+    if (on && !tg!.isFullscreen) tg!.requestFullscreen?.();
+    if (!on && tg!.isFullscreen) tg!.exitFullscreen?.();
+  } catch {
+    /* older client */
+  }
+}
+
 export function initTelegram() {
   if (!tg) return;
   tg.ready();
   tg.expand();
-  tg.disableVerticalSwipes?.();
+  tg.disableVerticalSwipes?.(); // so a swipe down scrolls instead of closing the app
+  if (fullscreenSupported()) {
+    try {
+      if (fullscreenWanted()) tg.requestFullscreen?.();
+      tg.lockOrientation?.(); // flashcards are made for portrait
+    } catch {
+      /* older client */
+    }
+  }
 }
