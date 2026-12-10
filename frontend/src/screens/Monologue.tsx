@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type DeckSummary, type Fluency } from "../api";
-import { speak } from "../audio";
+import { audioKey, speak, useAudioState } from "../audio";
 import { recordingSupported, useRecorder } from "../recorder";
 import { haptic } from "../tg";
 
@@ -24,6 +24,7 @@ function history(deckId?: number): Saved[] {
 const perMinute = (f: Fluency) => (f.speaking_seconds > 0 ? (f.long_pauses / f.speaking_seconds) * 60 : 0);
 
 export default function Monologue({ deckId: initialDeck }: { deckId?: number }) {
+  const audio = useAudioState();
   const [decks, setDecks] = useState<DeckSummary[]>([]);
   const [deckId, setDeckId] = useState<number | undefined>(initialDeck);
   const [task, setTask] = useState<Task | null>(null);
@@ -219,7 +220,12 @@ export default function Monologue({ deckId: initialDeck }: { deckId?: number }) 
             <div className="muted small">Постарайся вставить:</div>
             <div className="chips">
               {task.phrases.map((p) => (
-                <button key={p} className="chip small" onClick={() => speak(p)}>
+                <button
+                  key={p}
+                  className={`chip small speak-btn ${audio?.key === audioKey(p) ? audio.phase : ""}`}
+                  onClick={() => speak(p)}
+                >
+                  {audio?.key === audioKey(p) && audio.phase === "loading" ? "⏳ " : ""}
                   {last?.used_phrases.includes(p) ? "✓ " : ""}
                   {p}
                 </button>

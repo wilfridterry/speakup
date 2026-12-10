@@ -10,7 +10,7 @@ import {
   type TutorTurn,
 } from "../api";
 import { speak } from "../audio";
-import { RepeatAloud } from "../components";
+import { RepeatAloud, SpeakButton, SpeakIcon } from "../components";
 import { recordingSupported, useRecorder } from "../recorder";
 import { haptic } from "../tg";
 
@@ -380,10 +380,7 @@ export default function Practice({ deckId: initialDeck }: { deckId?: number }) {
             {summary.phrases_to_learn.map((p) => (
               <div key={p} className="card row between">
                 <span>
-                  <b>{p}</b>{" "}
-                  <button className="icon" onClick={() => speak(p)}>
-                    🔊
-                  </button>
+                  <b>{p}</b> <SpeakButton text={p} />
                 </span>
                 {saveButton(p)}
               </div>
@@ -448,7 +445,7 @@ export default function Practice({ deckId: initialDeck }: { deckId?: number }) {
             )}
             <div className="bubble" onClick={() => m.role === "assistant" && speak(m.content)}>
               {m.content}
-              {m.role === "assistant" && <span className="speaker"> 🔊</span>}
+              {m.role === "assistant" && <SpeakIcon text={m.content} />}
             </div>
             {m.role === "user" && m.fb && m.phase === "hint" && (
               <div className="feedback">
@@ -485,10 +482,7 @@ export default function Practice({ deckId: initialDeck }: { deckId?: number }) {
                 ))}
                 {m.fb.better_way && (
                   <div className="correction">
-                    💬 Естественнее: <b>{m.fb.better_way}</b>{" "}
-                    <button className="icon" onClick={() => speak(m.fb!.better_way)}>
-                      🔊
-                    </button>
+                    💬 Естественнее: <b>{m.fb.better_way}</b> <SpeakButton text={m.fb.better_way} />
                     <div className="row wrap">
                       <RepeatAloud text={m.fb.better_way} />
                       {saveButton(m.fb.better_way)}

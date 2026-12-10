@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
-import { prefetch, speak } from "../audio";
+import { audioKey, prefetch, speak, useAudioState } from "../audio";
 import { haptic } from "../tg";
 
 /** Listening drill on minimal pairs, the sounds Russian speakers mix up most.
@@ -76,6 +76,7 @@ function loadStats(): Stats {
 }
 
 export default function Sounds() {
+  const audio = useAudioState();
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [running, setRunning] = useState(false);
   const [trial, setTrial] = useState<Trial | null>(null);
@@ -212,8 +213,11 @@ export default function Sounds() {
         <span className="muted">✅ {right}</span>
       </div>
       <div className="card center">
-        <button className="primary big" onClick={() => play(trial)}>
-          🔊 Послушать ещё раз
+        <button
+          className={`primary big speak-btn ${audio?.key === audioKey(word(trial), false, trial.voice) ? audio.phase : ""}`}
+          onClick={() => play(trial)}
+        >
+          {audio?.key === audioKey(word(trial), false, trial.voice) && audio.phase === "loading" ? "⏳ Загружаю…" : "🔊 Послушать ещё раз"}
         </button>
         <div className="row gap">
           {trial.pair.map((w, i) => (
@@ -233,8 +237,12 @@ export default function Sounds() {
             <div className={ok ? "ok" : "error"}>{ok ? "Верно!" : `Это было «${word(trial)}»`}</div>
             <div className="row gap center-row">
               {trial.pair.map((w) => (
-                <button key={w} className="secondary" onClick={() => speak(w, false, trial.voice)}>
-                  ▶️ {w}
+                <button
+                  key={w}
+                  className={`secondary speak-btn ${audio?.key === audioKey(w, false, trial.voice) ? audio.phase : ""}`}
+                  onClick={() => speak(w, false, trial.voice)}
+                >
+                  {audio?.key === audioKey(w, false, trial.voice) && audio.phase === "loading" ? "⏳" : "▶️"} {w}
                 </button>
               ))}
             </div>

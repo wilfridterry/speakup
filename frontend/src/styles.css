@@ -126,6 +126,15 @@ textarea { resize: none; }
   justify-content: center; }
 .flash .how { max-width: 420px; margin: 0 auto; }
 button.small { font-size: 14px; padding: 6px 12px; }
+/* audio feedback: ⏳ while loading, accent pulse while playing */
+.speak-btn { transition: transform .1s, background .2s, color .2s; }
+.speak-btn:active, .tappable:active { transform: scale(.94); }
+.speak-btn.loading { opacity: .75; }
+.speak-btn.playing { color: var(--accent); animation: speak-pulse 1s ease-in-out infinite; }
+button.secondary.speak-btn.playing, .chip.speak-btn.playing { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.front.playing { color: var(--accent); }
+@keyframes speak-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .speak-btn.playing { animation: none; } }
 .direction { color: var(--hint); font-size: 14px; }
 .front { font-size: 26px; font-weight: 600; }
 .front.en { cursor: pointer; }

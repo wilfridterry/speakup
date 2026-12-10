@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type SpeechCheck } from "./api";
-import { playUrl, speak } from "./audio";
+import { audioKey, playUrl, speak, useAudioState } from "./audio";
 import { recordingSupported, useRecorder } from "./recorder";
 import { haptic } from "./tg";
 
@@ -39,9 +39,7 @@ export function SpeechResult({
           <button className="secondary" onClick={() => playUrl(myRecording)}>
             ▶️ Моя запись
           </button>
-          <button className="secondary" onClick={() => speak(phrase)}>
-            🔊 Диктор
-          </button>
+          <SpeakButton text={phrase} className="secondary" label="Диктор" />
         </div>
       )}
     </div>
@@ -85,4 +83,50 @@ export function RepeatAloud({ text }: { text: string }) {
       {check && <SpeechResult check={check} phrase={text} myRecording={myRec} />}
     </div>
   );
+}
+
+/** 🔊 / 🐢 button that shows ⏳ while the audio loads and pulses while it plays. */
+export function SpeakButton({
+  text,
+  slow = false,
+  voice = "us",
+  label,
+  className = "icon",
+}: {
+  text: string;
+  slow?: boolean;
+  voice?: string;
+  label?: string;
+  className?: string;
+}) {
+  const st = useAudioState();
+  const phase = st?.key === audioKey(text, slow, voice) ? st.phase : null;
+  return (
+    <button
+      className={`${className} speak-btn ${phase ?? ""}`}
+      aria-busy={phase === "loading"}
+      title={slow ? "медленно" : "послушать"}
+      onClick={(e) => {
+        e.stopPropagation();
+        haptic("light");
+        speak(text, slow, voice);
+      }}
+    >
+      {phase === "loading" ? "⏳" : slow ? "🐢" : "🔊"}
+      {label ? ` ${label}` : ""}
+    </button>
+  );
+}
+
+/** Speaker mark inside a clickable phrase / message: same states as SpeakButton. */
+export function SpeakIcon({ text, slow = false, voice = "us" }: { text: string; slow?: boolean; voice?: string }) {
+  const st = useAudioState();
+  const phase = st?.key === audioKey(text, slow, voice) ? st.phase : null;
+  return <span className={`speaker speak-btn ${phase ?? ""}`}>{phase === "loading" ? " ⏳" : " 🔊"}</span>;
+}
+
+/** Is this text playing right now (to highlight the phrase itself)? */
+export function usePlaying(text: string, slow = false, voice = "us"): boolean {
+  const st = useAudioState();
+  return st?.key === audioKey(text, slow, voice) && st.phase === "playing";
 }

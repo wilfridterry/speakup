@@ -1,4 +1,29 @@
+import { useSyncExternalStore } from "react";
 import { api } from "./api";
+
+// ---------- what is playing now (so buttons can show ⏳ / a pulse) ----------
+
+export type AudioState = { key: string; phase: "loading" | "playing" } | null;
+let current: AudioState = null;
+let seq = 0; // the latest speak() call wins; older ones stop quietly
+const listeners = new Set<() => void>();
+
+function setAudio(s: AudioState) {
+  current = s;
+  listeners.forEach((l) => l());
+}
+
+export const audioKey = (text: string, slow = false, voice = "us") => `${voice}|${slow}|${text}`;
+
+export function useAudioState(): AudioState {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    () => current,
+  );
+}
 
 // One shared <audio> element. iOS WebKit only lets a page play sound programmatically
 // after the element was started inside a user gesture, so we "unlock" it on the first tap.
@@ -54,31 +79,51 @@ function load(text: string, slow: boolean, voice = "us"): Promise<string> {
   return p;
 }
 
-function browserSpeak(text: string, slow: boolean) {
+function browserSpeak(text: string, slow: boolean, key: string) {
   const synth = window.speechSynthesis;
-  if (!synth) return;
+  if (!synth) {
+    setAudio(null);
+    return;
+  }
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "en-US";
   u.rate = slow ? 0.7 : 1;
+  u.onstart = () => setAudio({ key, phase: "playing" });
+  u.onend = u.onerror = () => {
+    if (current?.key === key) setAudio(null);
+  };
   synth.speak(u);
 }
 
+// Only a sound that is actually playing can end; switching src mid-load also fires events.
+const stopped = () => {
+  if (current?.phase === "playing") setAudio(null);
+};
+player.addEventListener("ended", stopped);
+player.addEventListener("error", stopped);
+
 /** Neural voice from the server (cached); falls back to the browser's speechSynthesis. */
 export async function speak(text: string, slow = false, voice = "us") {
+  const my = ++seq;
+  const key = audioKey(text, slow, voice);
+  setAudio({ key, phase: "loading" });
   let url: string;
   try {
     url = await load(text, slow, voice);
   } catch {
-    browserSpeak(text, slow);
+    if (my === seq) browserSpeak(text, slow, key);
     return;
   }
+  if (my !== seq) return; // another sound was requested meanwhile
   try {
     player.pause();
     player.src = url;
     await player.play();
+    if (my === seq) setAudio({ key, phase: "playing" });
   } catch {
-    // autoplay blocked (no tap yet) — the 🔊 buttons still work
+    // autoplay blocked (no tap yet): the 🔊 buttons still work
+    if (my === seq) setAudio(null);
   }
 }
 
@@ -89,7 +134,11 @@ export function prefetch(text: string, voice = "us") {
 
 /** Play a user recording through the same unlocked element. */
 export function playUrl(url: string) {
+  const my = ++seq;
   player.pause();
   player.src = url;
-  player.play().catch(() => {});
+  player
+    .play()
+    .then(() => my === seq && setAudio({ key: `rec|${url}`, phase: "playing" }))
+    .catch(() => my === seq && setAudio(null));
 }

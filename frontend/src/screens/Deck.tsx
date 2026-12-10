@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, type DeckFull, type NoteData } from "../api";
 import type { Nav } from "../App";
-import { speak } from "../audio";
 import { attempt, confirm, haptic } from "../tg";
 import NoteEditor from "./NoteEditor";
+import { SpeakButton } from "../components";
 
 function Bar({ value, label }: { value?: number | null; label: string }) {
   const v = value ?? 0;
@@ -140,9 +140,7 @@ export default function DeckScreen({ nav, id }: { nav: Nav; id: number }) {
           />
         ) : (
           <div key={n.id} className="card note">
-            <button className="icon" onClick={() => speak(n.en)}>
-              🔊
-            </button>
+            <SpeakButton text={n.en} />
             <div className="note-body" onClick={() => setEditing(n.id)}>
               <div className="en">{n.en}</div>
               <div className="ru">{n.ru}</div>

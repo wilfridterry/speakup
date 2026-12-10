@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type QueueItem, type SpeechCheck } from "../api";
 import type { Nav } from "../App";
-import { prefetch, speak } from "../audio";
-import { SpeechResult } from "../components";
+import { audioKey, prefetch, speak, useAudioState } from "../audio";
+import { SpeakButton, SpeakIcon, SpeechResult } from "../components";
 import { recordingSupported, useRecorder } from "../recorder";
 import { haptic } from "../tg";
 
@@ -27,6 +27,7 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
   const [checkError, setCheckError] = useState("");
   const [myRec, setMyRec] = useState<string | null>(null);
   const shownAt = useRef(Date.now());
+  const audio = useAudioState();
   const recorder = useRecorder(15000);
   const canRecord = recordingSupported();
 
@@ -167,6 +168,8 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
 
   const n = item.note;
   const prod = item.direction === "prod";
+  const frontPlaying =
+    audio?.phase === "playing" && (audio.key === audioKey(n.en) || audio.key === audioKey(n.en, true));
   const suggested = check?.suggested_rating;
 
   const micButton = (label: string, cls: string) => (
@@ -190,20 +193,19 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
           <div className="front">{n.ru}</div>
         ) : (
           <>
-            <div className="front en" onClick={() => speak(n.en)}>
-              {n.en} <span className="speaker">🔊</span>
+            <div className={`front en tappable ${frontPlaying ? "playing" : ""}`} onClick={() => speak(n.en)}>
+              {n.en}
+              <SpeakIcon text={n.en} />
             </div>
             <div className="row center-row">
-              <button className="secondary small" onClick={() => speak(n.en, true)}>
-                🐢 медленно
-              </button>
+              <SpeakButton text={n.en} slow className="secondary small" label="медленно" />
             </div>
           </>
         )}
         {!revealed && (
           <div className="how muted small">
             {prod
-              ? "Вспомни, как это сказать, и произнеси вслух целиком — даже если не уверен(а)."
+              ? "Вспомни, как это сказать, и произнеси вслух целиком, даже если не уверен(а)."
               : item.is_new
                 ? "Новая фраза. Послушай, повтори вслух за диктором и попробуй угадать смысл. Потом открой перевод."
                 : "Вспомни значение про себя, потом открой перевод и честно оцени, вспомнил(а) ли."}
@@ -216,12 +218,8 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
             {prod ? (
               <div className="answer en">
                 {n.en}{" "}
-                <button className="icon" onClick={() => speak(n.en)}>
-                  🔊
-                </button>
-                <button className="icon" onClick={() => speak(n.en, true)} title="медленно">
-                  🐢
-                </button>
+                <SpeakButton text={n.en} />
+                <SpeakButton text={n.en} slow />
               </div>
             ) : (
               <div className="answer">{n.ru}</div>
@@ -229,8 +227,11 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
             {check && <SpeechResult check={check} phrase={n.en} myRecording={myRec} />}
             {checkError && <div className="error small">{checkError}</div>}
             {n.example_en && (
-              <div className="example" onClick={() => speak(n.example_en)}>
-                <div>🔊 {n.example_en}</div>
+              <div className="example tappable" onClick={() => speak(n.example_en)}>
+                <div>
+                  {n.example_en}
+                  <SpeakIcon text={n.example_en} />
+                </div>
                 <div className="muted">{n.example_ru}</div>
               </div>
             )}
