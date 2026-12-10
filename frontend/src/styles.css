@@ -48,13 +48,17 @@ p { margin: 0; }
 
 button { font: inherit; border: 0; border-radius: 12px; padding: 10px 14px; cursor: pointer; color: inherit; background: none; }
 button:disabled { opacity: 0.45; cursor: default; }
+button { transition: transform .08s ease, filter .15s ease, background .2s ease; touch-action: manipulation; }
+button:not(:disabled):active { transform: scale(.95); filter: brightness(.9); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 button.primary { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 button.secondary { background: var(--bg); color: var(--text); border: 1px solid color-mix(in srgb, var(--hint) 35%, transparent); }
 button.big { width: 100%; padding: 14px; font-size: 17px; }
 button.link { color: var(--link); padding: 6px 4px; }
 button.link.small { font-size: 13px; }
 button.danger { color: var(--again); }
-button.icon { padding: 4px 6px; font-size: 18px; }
+button.icon { padding: 6px; font-size: 20px; min-width: 44px; min-height: 44px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
 /* outside Telegram (browser): our own back button, always visible at the top */
 button.back { align-self: flex-start; position: sticky; top: 0; z-index: 5; margin: -14px -14px 0;
   padding: 12px 14px; width: calc(100% + 28px); text-align: left; border-radius: 0;
@@ -130,15 +134,24 @@ button.small { font-size: 14px; padding: 6px 12px; }
 .speak-btn { transition: transform .1s, background .2s, color .2s; }
 .speak-btn:active, .tappable:active { transform: scale(.94); }
 .speak-btn.loading { opacity: .75; }
-.speak-btn.playing { color: var(--accent); animation: speak-pulse 1s ease-in-out infinite; }
-button.secondary.speak-btn.playing, .chip.speak-btn.playing { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.speak-btn.playing { color: var(--accent); }
+button.speak-btn.playing, .chip.speak-btn.playing { background: color-mix(in srgb, var(--accent) 20%, var(--bg));
+  border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: play-ring 1.4s ease-out infinite; }
+@keyframes play-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 50%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; } }
+.bubble.playing { outline: 2px solid var(--accent); }
+.tappable { cursor: pointer; transition: transform .08s ease; }
 .front.playing { color: var(--accent); }
-@keyframes speak-pulse { 50% { opacity: .55; } }
-@media (prefers-reduced-motion: reduce) { .speak-btn.playing { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .speak-btn.playing, .mic.recording, .rec-dot { animation: none; }
+  button:not(:disabled):active { transform: none; }
+}
 .direction { color: var(--hint); font-size: 14px; }
 .front { font-size: 26px; font-weight: 600; }
 .front.en { cursor: pointer; }
-.speaker { font-size: 18px; opacity: 0.7; }
+.speaker { font-size: 18px; opacity: 0.8; }
+.speaker.playing { opacity: 1; }
 .back { display: flex; flex-direction: column; gap: 12px; }
 .back hr { border: 0; border-top: 1px solid var(--bg2); width: 100%; }
 .answer { font-size: 22px; }
@@ -158,7 +171,7 @@ button.secondary.speak-btn.playing, .chip.speak-btn.playing { background: color-
 
 /* chat */
 .chat { display: flex; flex-direction: column; min-height: calc(var(--tg-viewport-stable-height, 100vh) - 40px - var(--safe-top) - var(--safe-bottom)); }
-.messages { flex: 1; display: flex; flex-direction: column; gap: 10px; padding-bottom: 80px; }
+.messages { flex: 1; display: flex; flex-direction: column; gap: 10px; padding-bottom: 130px; }
 .msg { display: flex; flex-direction: column; max-width: 88%; gap: 4px; }
 .msg.user { align-self: flex-end; align-items: flex-end; }
 .msg.assistant { align-self: flex-start; }
@@ -171,11 +184,26 @@ button.secondary.speak-btn.playing, .chip.speak-btn.playing { background: color-
 .correction { background: var(--bg); border-left: 3px solid var(--hard); padding: 6px 10px; border-radius: 8px; }
 .correction s { color: var(--again); }
 .composer { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 14px calc(10px + var(--safe-bottom));
-  background: var(--bg2); display: flex; gap: 8px; max-width: 640px; margin: 0 auto; }
+  background: var(--bg2); display: flex; flex-direction: column; gap: 8px; max-width: 640px; margin: 0 auto; }
+.composer-row { display: flex; gap: 8px; }
 
 /* speech */
-.mic.recording { background: var(--again) !important; color: #fff !important; animation: pulse 1.2s infinite; }
+.mic.recording { background: var(--again) !important; color: #fff !important; border-color: var(--again) !important;
+  animation: rec-ring 1.4s ease-out infinite; }
+.mic.starting { opacity: 1 !important; background: color-mix(in srgb, var(--again) 15%, var(--bg)) !important; }
+@keyframes rec-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--again) 55%, transparent); }
+  100% { box-shadow: 0 0 0 12px transparent; } }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+button.mic { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.rec-dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; flex: none; animation: pulse 1s infinite; }
+.recording-strip .rec-dot { background: var(--again); }
+.level-bars { display: inline-flex; align-items: center; gap: 3px; height: 18px; }
+.level-bars i { display: block; width: 4px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: center;
+  transition: transform .08s linear; }
+.recording-strip { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; font-size: 14px;
+  background: color-mix(in srgb, var(--again) 12%, var(--bg)); color: var(--text); }
+.recording-strip .level-bars { color: var(--again); }
+.mic-big + .level-bars { color: var(--again); height: 24px; margin: 0 auto 6px; display: flex; justify-content: center; }
 .skip { display: block; margin: 6px auto 0; }
 .speech-result { display: flex; flex-direction: column; gap: 8px; align-items: center; padding: 10px; border-radius: 12px; background: var(--bg2); }
 .score { font-size: 28px; font-weight: 800; }

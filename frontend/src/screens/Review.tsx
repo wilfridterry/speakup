@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type QueueItem, type SpeechCheck } from "../api";
 import type { Nav } from "../App";
-import { audioKey, prefetch, speak, useAudioState } from "../audio";
-import { SpeakButton, SpeakIcon, SpeechResult } from "../components";
+import { audioKey, prefetch, speak, toggleSpeak, useAudioState } from "../audio";
+import { MicButton, RecordingStrip, SpeakButton, SpeakIcon, SpeechResult } from "../components";
 import { recordingSupported, useRecorder } from "../recorder";
 import { haptic } from "../tg";
 
@@ -77,6 +77,7 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
   const sayIt = async () => {
     if (!item) return;
     if (recorder.recording) {
+      haptic("light");
       recorder.stop();
       return;
     }
@@ -173,9 +174,7 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
   const suggested = check?.suggested_rating;
 
   const micButton = (label: string, cls: string) => (
-    <button className={`${cls} mic ${recorder.recording ? "recording" : ""}`} disabled={checking} onClick={sayIt}>
-      {checking ? "⏳ Проверяю…" : recorder.recording ? "⏹ Готово" : label}
-    </button>
+    <MicButton recorder={recorder} busy={checking} onClick={sayIt} className={cls} label={label} />
   );
 
   return (
@@ -193,7 +192,7 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
           <div className="front">{n.ru}</div>
         ) : (
           <>
-            <div className={`front en tappable ${frontPlaying ? "playing" : ""}`} onClick={() => speak(n.en)}>
+            <div className={`front en tappable ${frontPlaying ? "playing" : ""}`} onClick={() => toggleSpeak(n.en)}>
               {n.en}
               <SpeakIcon text={n.en} />
             </div>
@@ -227,7 +226,7 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
             {check && <SpeechResult check={check} phrase={n.en} myRecording={myRec} />}
             {checkError && <div className="error small">{checkError}</div>}
             {n.example_en && (
-              <div className="example tappable" onClick={() => speak(n.example_en)}>
+              <div className="example tappable" onClick={() => toggleSpeak(n.example_en)}>
                 <div>
                   {n.example_en}
                   <SpeakIcon text={n.example_en} />
@@ -244,6 +243,7 @@ export default function Review({ nav, deckId, quick }: { nav: Nav; deckId?: numb
       {recorder.error && <div className="error small">{recorder.error}</div>}
 
       <div className="answer-bar">
+        <RecordingStrip recorder={recorder} hint="Говори, потом нажми «Готово»" />
         {!revealed ? (
           prod && canRecord ? (
             <>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, type DeckSummary, type Fluency } from "../api";
-import { audioKey, speak, useAudioState } from "../audio";
+import { audioKey, toggleSpeak, useAudioState } from "../audio";
+import { LevelBars } from "../components";
 import { recordingSupported, useRecorder } from "../recorder";
 import { haptic } from "../tg";
 
@@ -223,7 +224,7 @@ export default function Monologue({ deckId: initialDeck }: { deckId?: number }) 
                 <button
                   key={p}
                   className={`chip small speak-btn ${audio?.key === audioKey(p) ? audio.phase : ""}`}
-                  onClick={() => speak(p)}
+                  onClick={() => toggleSpeak(p)}
                 >
                   {audio?.key === audioKey(p) && audio.phase === "loading" ? "⏳ " : ""}
                   {last?.used_phrases.includes(p) ? "✓ " : ""}
@@ -247,14 +248,24 @@ export default function Monologue({ deckId: initialDeck }: { deckId?: number }) 
 
       <div className="center">
         <button
-          className={`primary mic-big ${recorder.recording ? "recording mic" : ""}`}
-          disabled={busy}
+          className={`primary mic-big mic ${recorder.recording ? "recording" : recorder.starting ? "starting" : ""}`}
+          disabled={busy || recorder.starting}
+          aria-pressed={recorder.recording}
           onClick={record}
         >
-          {busy ? "⏳" : recorder.recording ? `⏹ ${left}` : "🎙"}
+          {busy || recorder.starting ? "⏳" : recorder.recording ? `⏹ ${left}` : "🎙"}
         </button>
+        {recorder.recording && <LevelBars level={recorder.level} />}
         <div className="muted small">
-          {busy ? "Считаю темп…" : recorder.recording ? "Говори! Нажми, если закончил(а) раньше" : "Нажми и начинай говорить"}
+          {busy
+            ? "Считаю темп…"
+            : recorder.starting
+              ? "Включаю микрофон…"
+              : recorder.recording
+                ? recorder.level < 0.05
+                  ? "Не слышу, говори громче или ближе"
+                  : "Говори! Нажми, если закончил(а) раньше"
+                : "Нажми и начинай говорить"}
         </div>
       </div>
       {(error || recorder.error) && <div className="error">{error || recorder.error}</div>}

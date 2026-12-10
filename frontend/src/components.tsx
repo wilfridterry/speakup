@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type SpeechCheck } from "./api";
-import { audioKey, playUrl, speak, useAudioState } from "./audio";
+import { audioKey, playUrl, recordingKey, toggleSpeak, useAudioState } from "./audio";
 import { recordingSupported, useRecorder } from "./recorder";
 import { haptic } from "./tg";
 
@@ -36,9 +36,7 @@ export function SpeechResult({
       )}
       {myRecording && (
         <div className="row center-row">
-          <button className="secondary" onClick={() => playUrl(myRecording)}>
-            ▶️ Моя запись
-          </button>
+          <PlayRecording url={myRecording} />
           <SpeakButton text={phrase} className="secondary" label="Диктор" />
         </div>
       )}
@@ -46,7 +44,6 @@ export function SpeechResult({
   );
 }
 
-/** "Say the corrected version aloud": record → compare with `text` → show the result. */
 export function RepeatAloud({ text }: { text: string }) {
   const recorder = useRecorder(20000);
   const [check, setCheck] = useState<SpeechCheck | null>(null);
@@ -56,7 +53,10 @@ export function RepeatAloud({ text }: { text: string }) {
   if (!recordingSupported()) return null;
 
   const go = async () => {
-    if (recorder.recording) return recorder.stop();
+    if (recorder.recording) {
+      haptic("light");
+      return recorder.stop();
+    }
     haptic("light");
     const blob = await recorder.start();
     if (!blob) return;
@@ -76,16 +76,116 @@ export function RepeatAloud({ text }: { text: string }) {
 
   return (
     <div className="repeat-aloud">
-      <button className={`link small ${recorder.recording ? "rec" : ""}`} disabled={busy} onClick={go}>
-        {busy ? "⏳ проверяю…" : recorder.recording ? "⏹ готово" : check ? "🎙 ещё раз" : "🎙 повтори вслух"}
-      </button>
+      <MicButton
+        recorder={recorder}
+        busy={busy}
+        onClick={go}
+        className="secondary small"
+        label={check ? "🎙 Ещё раз" : "🎙 Повтори вслух"}
+      />
       {(error || recorder.error) && <div className="error small">{error || recorder.error}</div>}
       {check && <SpeechResult check={check} phrase={text} myRecording={myRec} />}
     </div>
   );
 }
 
-/** 🔊 / 🐢 button that shows ⏳ while the audio loads and pulses while it plays. */
+type RecorderView = { recording: boolean; starting: boolean; seconds: number; level: number };
+
+export function LevelBars({ level }: { level: number }) {
+  const bars = [0.35, 0.7, 1, 0.7, 0.35];
+  return (
+    <span className="level-bars" aria-hidden="true">
+      {bars.map((k, i) => (
+        <i key={i} style={{ transform: `scaleY(${Math.max(0.15, Math.min(1, level * k * 1.6))})` }} />
+      ))}
+    </span>
+  );
+}
+
+export const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+export function MicButton({
+  recorder,
+  onClick,
+  label,
+  className = "secondary",
+  busy = false,
+  busyLabel = "⏳ Проверяю…",
+  compact = false,
+  disabled = false,
+}: {
+  recorder: RecorderView;
+  onClick: () => void;
+  label: string;
+  className?: string;
+  busy?: boolean;
+  busyLabel?: string;
+  compact?: boolean;
+  disabled?: boolean;
+}) {
+  const state = busy ? "busy" : recorder.starting ? "starting" : recorder.recording ? "recording" : "idle";
+  return (
+    <button
+      className={`${className} mic ${state}`}
+      disabled={disabled || busy || recorder.starting}
+      aria-pressed={recorder.recording}
+      onClick={onClick}
+    >
+      {state === "busy" && (compact ? "⏳" : busyLabel)}
+      {state === "starting" && (compact ? "⏳" : "⏳ Включаю микрофон…")}
+      {state === "recording" &&
+        (compact ? (
+          <>
+            ⏹
+          </>
+        ) : (
+          <>
+            <span className="rec-dot" />
+            <LevelBars level={recorder.level} />
+            <span>Готово · {clock(recorder.seconds)}</span>
+          </>
+        ))}
+      {state === "idle" && label}
+    </button>
+  );
+}
+
+export function RecordingStrip({ recorder, hint }: { recorder: RecorderView; hint: string }) {
+  if (!recorder.recording && !recorder.starting) return null;
+  return (
+    <div className="recording-strip" role="status">
+      {recorder.starting ? (
+        <span>⏳ Включаю микрофон…</span>
+      ) : (
+        <>
+          <span className="rec-dot" />
+          <b>{clock(recorder.seconds)}</b>
+          <LevelBars level={recorder.level} />
+          <span className="muted">{recorder.level < 0.05 ? "Не слышу, говори громче или ближе" : hint}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function PlayRecording({ url, label = "Моя запись" }: { url: string; label?: string }) {
+  const st = useAudioState();
+  const phase = st?.key === recordingKey(url) ? st.phase : null;
+  return (
+    <button
+      className={`secondary speak-btn ${phase ?? ""}`}
+      aria-pressed={phase === "playing"}
+      onClick={(e) => {
+        e.stopPropagation();
+        haptic("light");
+        playUrl(url);
+      }}
+    >
+      {phase === "loading" ? "⏳" : phase === "playing" ? "⏸" : "▶️"} {label}
+    </button>
+  );
+}
+
 export function SpeakButton({
   text,
   slow = false,
@@ -105,27 +205,29 @@ export function SpeakButton({
     <button
       className={`${className} speak-btn ${phase ?? ""}`}
       aria-busy={phase === "loading"}
-      title={slow ? "медленно" : "послушать"}
+      aria-pressed={phase === "playing"}
+      aria-label={slow ? "послушать медленно" : "послушать"}
+      title={phase === "playing" ? "остановить" : slow ? "медленно" : "послушать"}
       onClick={(e) => {
         e.stopPropagation();
         haptic("light");
-        speak(text, slow, voice);
+        toggleSpeak(text, slow, voice);
       }}
     >
-      {phase === "loading" ? "⏳" : slow ? "🐢" : "🔊"}
+      {phase === "loading" ? "⏳" : phase === "playing" ? "⏸" : slow ? "🐢" : "🔊"}
       {label ? ` ${label}` : ""}
     </button>
   );
 }
 
-/** Speaker mark inside a clickable phrase / message: same states as SpeakButton. */
 export function SpeakIcon({ text, slow = false, voice = "us" }: { text: string; slow?: boolean; voice?: string }) {
   const st = useAudioState();
   const phase = st?.key === audioKey(text, slow, voice) ? st.phase : null;
-  return <span className={`speaker speak-btn ${phase ?? ""}`}>{phase === "loading" ? " ⏳" : " 🔊"}</span>;
+  return (
+    <span className={`speaker speak-btn ${phase ?? ""}`}>{phase === "loading" ? " ⏳" : phase === "playing" ? " ⏸" : " 🔊"}</span>
+  );
 }
 
-/** Is this text playing right now (to highlight the phrase itself)? */
 export function usePlaying(text: string, slow = false, voice = "us"): boolean {
   const st = useAudioState();
   return st?.key === audioKey(text, slow, voice) && st.phase === "playing";

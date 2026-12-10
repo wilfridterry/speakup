@@ -9,8 +9,8 @@ import {
   type Strictness,
   type TutorTurn,
 } from "../api";
-import { speak } from "../audio";
-import { RepeatAloud, SpeakButton, SpeakIcon } from "../components";
+import { speak, toggleSpeak } from "../audio";
+import { MicButton, RecordingStrip, RepeatAloud, SpeakButton, SpeakIcon, usePlaying } from "../components";
 import { recordingSupported, useRecorder } from "../recorder";
 import { haptic } from "../tg";
 
@@ -90,6 +90,7 @@ export default function Practice({ deckId: initialDeck }: { deckId?: number }) {
   // Speak your answer: Whisper turns it into text, you can fix it before sending
   const voice = async () => {
     if (recorder.recording) {
+      haptic("light");
       recorder.stop();
       return;
     }
@@ -443,10 +444,11 @@ export default function Practice({ deckId: initialDeck }: { deckId?: number }) {
                 было: <s>{m.firstTry}</s>
               </div>
             )}
-            <div className="bubble" onClick={() => m.role === "assistant" && speak(m.content)}>
-              {m.content}
-              {m.role === "assistant" && <SpeakIcon text={m.content} />}
-            </div>
+            {m.role === "assistant" ? (
+              <AssistantBubble text={m.content} />
+            ) : (
+              <div className="bubble">{m.content}</div>
+            )}
             {m.role === "user" && m.fb && m.phase === "hint" && (
               <div className="feedback">
                 <div className="hint-box">
@@ -511,14 +513,19 @@ export default function Practice({ deckId: initialDeck }: { deckId?: number }) {
       </div>
       {recorder.error && <div className="error small">{recorder.error}</div>}
       <div className="composer">
+        <RecordingStrip recorder={recorder} hint="Говори, потом нажми ⏹" />
+        {transcribing && <div className="recording-strip">⏳ Распознаю, что ты сказал(а)…</div>}
+        <div className="composer-row">
         {recordingSupported() && (
-          <button
-            className={`secondary mic ${recorder.recording ? "recording" : ""}`}
-            disabled={transcribing || busy}
+          <MicButton
+            recorder={recorder}
+            busy={transcribing}
+            disabled={busy}
             onClick={voice}
-          >
-            {transcribing ? "⏳" : recorder.recording ? "⏹" : "🎙"}
-          </button>
+            className="secondary"
+            label="🎙"
+            compact
+          />
         )}
         <textarea
           ref={inputRef}
@@ -545,7 +552,18 @@ export default function Practice({ deckId: initialDeck }: { deckId?: number }) {
         <button className="secondary end-btn" disabled={busy} onClick={finish} title="Завершить и разобрать">
           🏁
         </button>
+        </div>
       </div>
+    </div>
+  );
+}
+
+function AssistantBubble({ text }: { text: string }) {
+  const playing = usePlaying(text);
+  return (
+    <div className={`bubble tappable ${playing ? "playing" : ""}`} onClick={() => toggleSpeak(text)}>
+      {text}
+      <SpeakIcon text={text} />
     </div>
   );
 }

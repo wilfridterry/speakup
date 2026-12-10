@@ -1,11 +1,9 @@
 import { useSyncExternalStore } from "react";
 import { api } from "./api";
 
-// ---------- what is playing now (so buttons can show ⏳ / a pulse) ----------
-
 export type AudioState = { key: string; phase: "loading" | "playing" } | null;
 let current: AudioState = null;
-let seq = 0; // the latest speak() call wins; older ones stop quietly
+let seq = 0;
 const listeners = new Set<() => void>();
 
 function setAudio(s: AudioState) {
@@ -25,13 +23,67 @@ export function useAudioState(): AudioState {
   );
 }
 
-// One shared <audio> element. iOS WebKit only lets a page play sound programmatically
-// after the element was started inside a user gesture, so we "unlock" it on the first tap.
 const player = new Audio();
+const loud = new Audio();
 let unlocked = false;
 const SILENCE = silentWav();
+const BOOST = 1.6;
 
-/** 50 ms of silence as a valid 8 kHz mono WAV data URI. */
+type Session = { type: string };
+const session = (navigator as Navigator & { audioSession?: Session }).audioSession;
+const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+export function setAudioSession(type: "playback" | "play-and-record" | "auto") {
+  try {
+    if (session && session.type !== type) session.type = type;
+  } catch {
+    return;
+  }
+}
+
+let ctx: AudioContext | null = null;
+let boostReady = false;
+
+export function audioContext(): AudioContext | null {
+  if (ctx) return ctx;
+  const Ctx = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx) return null;
+  try {
+    ctx = new Ctx();
+  } catch {
+    return null;
+  }
+  return ctx;
+}
+
+function setupBoost() {
+  if (boostReady || (isIOS && !session)) return;
+  const c = audioContext();
+  if (!c) return;
+  try {
+    const source = c.createMediaElementSource(loud);
+    const comp = c.createDynamicsCompressor();
+    comp.threshold.value = -24;
+    comp.knee.value = 12;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.25;
+    const gain = c.createGain();
+    gain.gain.value = BOOST;
+    source.connect(comp).connect(gain).connect(c.destination);
+    boostReady = true;
+  } catch {
+    boostReady = false;
+  }
+}
+
+async function output(): Promise<HTMLAudioElement> {
+  setAudioSession("playback");
+  if (!boostReady || !ctx) return player;
+  if (ctx.state !== "running") await ctx.resume().catch(() => {});
+  return ctx.state === "running" ? loud : player;
+}
+
 function silentWav(): string {
   const samples = 400;
   const buf = new DataView(new ArrayBuffer(44 + samples));
@@ -40,15 +92,15 @@ function silentWav(): string {
   buf.setUint32(4, 36 + samples, true);
   str(8, "WAVEfmt ");
   buf.setUint32(16, 16, true);
-  buf.setUint16(20, 1, true); // PCM
-  buf.setUint16(22, 1, true); // mono
+  buf.setUint16(20, 1, true);
+  buf.setUint16(22, 1, true);
   buf.setUint32(24, 8000, true);
   buf.setUint32(28, 8000, true);
   buf.setUint16(32, 1, true);
   buf.setUint16(34, 8, true);
   str(36, "data");
   buf.setUint32(40, samples, true);
-  for (let i = 0; i < samples; i++) buf.setUint8(44 + i, 128); // 8-bit silence
+  for (let i = 0; i < samples; i++) buf.setUint8(44 + i, 128);
   let bin = "";
   new Uint8Array(buf.buffer).forEach((b) => (bin += String.fromCharCode(b)));
   return `data:audio/wav;base64,${btoa(bin)}`;
@@ -57,15 +109,19 @@ function silentWav(): string {
 function unlock() {
   if (unlocked) return;
   unlocked = true;
-  player.src = SILENCE;
-  player.play().catch(() => {
-    unlocked = false; // try again on the next tap
-  });
+  setAudioSession("playback");
+  setupBoost();
+  ctx?.resume().catch(() => {});
+  for (const el of [player, loud]) {
+    el.src = SILENCE;
+    el.play().catch(() => {
+      unlocked = false;
+    });
+  }
 }
 window.addEventListener("pointerdown", unlock, { capture: true });
 window.addEventListener("keydown", unlock, { capture: true });
 
-// Cache promises, not results: the same phrase requested twice at once is fetched once.
 const cache = new Map<string, Promise<string>>();
 
 function load(text: string, slow: boolean, voice = "us"): Promise<string> {
@@ -96,17 +152,44 @@ function browserSpeak(text: string, slow: boolean, key: string) {
   synth.speak(u);
 }
 
-// Only a sound that is actually playing can end; switching src mid-load also fires events.
 const stopped = () => {
   if (current?.phase === "playing") setAudio(null);
 };
-player.addEventListener("ended", stopped);
-player.addEventListener("error", stopped);
+for (const el of [player, loud]) {
+  el.addEventListener("ended", stopped);
+  el.addEventListener("error", stopped);
+}
 
-/** Neural voice from the server (cached); falls back to the browser's speechSynthesis. */
+export function stopAudio() {
+  seq++;
+  player.pause();
+  loud.pause();
+  window.speechSynthesis?.cancel();
+  setAudio(null);
+}
+
+async function playOn(url: string, my: number, key: string) {
+  const el = await output();
+  if (my !== seq) return;
+  player.pause();
+  loud.pause();
+  el.src = url;
+  try {
+    await el.play();
+    if (my === seq) setAudio({ key, phase: "playing" });
+  } catch {
+    if (my === seq) setAudio(null);
+  }
+}
+
+export function toggleSpeak(text: string, slow = false, voice = "us") {
+  if (current?.key === audioKey(text, slow, voice)) stopAudio();
+  else speak(text, slow, voice);
+}
+
 export async function speak(text: string, slow = false, voice = "us") {
-  const my = ++seq;
   const key = audioKey(text, slow, voice);
+  const my = ++seq;
   setAudio({ key, phase: "loading" });
   let url: string;
   try {
@@ -115,30 +198,23 @@ export async function speak(text: string, slow = false, voice = "us") {
     if (my === seq) browserSpeak(text, slow, key);
     return;
   }
-  if (my !== seq) return; // another sound was requested meanwhile
-  try {
-    player.pause();
-    player.src = url;
-    await player.play();
-    if (my === seq) setAudio({ key, phase: "playing" });
-  } catch {
-    // autoplay blocked (no tap yet): the 🔊 buttons still work
-    if (my === seq) setAudio(null);
-  }
+  if (my !== seq) return;
+  await playOn(url, my, key);
 }
 
-/** Fetch audio ahead of time so playback is instant when the answer is revealed. */
 export function prefetch(text: string, voice = "us") {
   load(text, false, voice).catch(() => {});
 }
 
-/** Play a user recording through the same unlocked element. */
+export const recordingKey = (url: string) => `rec|${url}`;
+
 export function playUrl(url: string) {
+  const key = recordingKey(url);
+  if (current?.key === key) {
+    stopAudio();
+    return;
+  }
   const my = ++seq;
-  player.pause();
-  player.src = url;
-  player
-    .play()
-    .then(() => my === seq && setAudio({ key: `rec|${url}`, phase: "playing" }))
-    .catch(() => my === seq && setAudio(null));
+  setAudio({ key, phase: "loading" });
+  playOn(url, my, key);
 }
