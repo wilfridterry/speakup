@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { api, type NoteData } from "../api";
+import { useEffect, useState } from "react";
+import { api, type DeckSummary, type NoteData } from "../api";
 import type { Nav } from "../App";
+import { DraftProgress, normTopic, useDraft } from "../draft";
 import { haptic } from "../tg";
 import NoteEditor from "./NoteEditor";
 
@@ -24,23 +25,62 @@ export default function NewDeck({ nav }: { nav: Nav }) {
   const [notes, setNotes] = useState<NoteData[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [editing, setEditing] = useState<number | null>(null);
+  const [decks, setDecks] = useState<DeckSummary[]>([]);
+  const { draft, setDraft, error: draftError } = useDraft();
+
+  useEffect(() => {
+    api.decks().then(setDecks).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!draft) return;
+    if (draft.status === "done" && notes === null) {
+      setTopic(draft.topic);
+      setTitle(draft.title);
+      setNotes(draft.notes);
+      setSelected(new Set(draft.notes.map((_, i) => i)));
+      haptic("success");
+    }
+    if (draft.status === "error") {
+      setTopic(draft.topic);
+      setError(draft.error);
+    }
+  }, [draft?.status]);
+
+  const taken = new Map<string, DeckSummary>();
+  for (const d of decks) {
+    taken.set(normTopic(d.topic || d.title), d);
+    taken.set(normTopic(d.title), d);
+  }
+  const ideas = IDEAS.filter((idea) => !taken.has(normTopic(idea)));
+  const existing = topic.trim() ? taken.get(normTopic(topic)) : undefined;
 
   const generate = async () => {
-    if (topic.trim().length < 2) return;
+    if (topic.trim().length < 2 || busy) return;
     setBusy(true);
     setError("");
     try {
-      const g = await api.generate(topic.trim(), count);
-      setTitle(g.title);
-      setNotes(g.notes);
-      setSelected(new Set(g.notes.map((_, i) => i)));
-      haptic("success");
+      if (draft && draft.status !== "running") await api.dropDraft();
+      setDraft(await api.generate(topic.trim(), count));
     } catch (e) {
       setError((e as Error).message);
       haptic("error");
     } finally {
       setBusy(false);
     }
+  };
+
+  const cancel = async () => {
+    await api.dropDraft().catch(() => {});
+    setDraft(null);
+  };
+
+  const discard = async () => {
+    await api.dropDraft().catch(() => {});
+    setDraft(null);
+    setNotes(null);
+    setTitle("");
+    setError("");
   };
 
   const save = async () => {
@@ -108,11 +148,38 @@ export default function NewDeck({ nav }: { nav: Nav }) {
           ),
         )}
         {error && <div className="error">{error}</div>}
+        <button className="link" disabled={busy} onClick={discard}>
+          Выбросить и начать заново
+        </button>
         <div className="sticky-bottom">
           <button className="primary big" disabled={busy || selected.size === 0} onClick={save}>
             {busy ? "Сохраняю…" : `Сохранить ${selected.size} фраз`}
           </button>
         </div>
+      </>
+    );
+  }
+
+  if (draft === undefined && !draftError) return <div className="loading">Загрузка…</div>;
+
+  if (draft?.status === "running") {
+    return (
+      <>
+        <h1>Новая тема</h1>
+        <div className="card">
+          <div className="label">{draft.topic}</div>
+          <DraftProgress draft={draft} />
+          <p className="muted small">
+            Можно выйти и заниматься другим: колода продолжит готовиться, а на главном экране будет видно, когда
+            она готова.
+          </p>
+        </div>
+        <button className="secondary big" onClick={() => nav.pop()}>
+          Пока позаниматься другим
+        </button>
+        <button className="link" onClick={cancel}>
+          Отменить
+        </button>
       </>
     );
   }
@@ -131,7 +198,7 @@ export default function NewDeck({ nav }: { nav: Nav }) {
         placeholder="Например: заказать кофе и поболтать с бариста"
       />
       <div className="chips">
-        {IDEAS.map((idea) => (
+        {ideas.map((idea) => (
           <button key={idea} className="chip" onClick={() => setTopic(idea)}>
             {idea}
           </button>
@@ -147,9 +214,20 @@ export default function NewDeck({ nav }: { nav: Nav }) {
           ))}
         </div>
       </div>
+      {existing && (
+        <div className="card hint">
+          <div>
+            У тебя уже есть колода «{existing.title}». Новые фразы не повторят те, что ты уже учишь, но удобнее
+            добавить их прямо туда.
+          </div>
+          <button className="secondary" onClick={() => nav.replace({ name: "deck", id: existing.id })}>
+            Открыть «{existing.title}»
+          </button>
+        </div>
+      )}
       {error && <div className="error">{error}</div>}
       <button className="primary big" disabled={busy || topic.trim().length < 2} onClick={generate}>
-        {busy ? "✨ ИИ составляет карточки… (~20–60 сек)" : "✨ Сгенерировать карточки"}
+        {busy ? "Запускаю…" : "✨ Сгенерировать карточки"}
       </button>
       <button className="link" disabled={!topic.trim()} onClick={createEmpty}>
         или создать пустую колоду и добавить фразы вручную

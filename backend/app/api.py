@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from . import ai, analytics, limits, services, speech, srs, tts
+from . import ai, analytics, drafts, limits, services, speech, srs, tts
 from .config import settings
 from .auth import current_user
 from .db import AsyncSession, Card, Deck, Note, ReviewLog, User, get_session, utcnow
@@ -178,14 +178,24 @@ async def list_decks(user: User = Depends(current_user), session: AsyncSession =
 
 @router.post("/decks/generate")
 async def generate(body: GenerateIn, user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
-    """Preview only — nothing is saved until POST /decks."""
+    current = drafts.get(user.id)
+    if current and current.status == "running":
+        return drafts.state(current)
     avoid = await services.user_phrases(session, user)
     await before_slow_call(session, user, "ai")
-    try:
-        deck = await ai.generate_deck(body.topic, body.level or user.level, body.count, avoid=avoid)
-    except ai.AIError as e:
-        raise ai_call_error(e)
-    return deck.model_dump()
+    topic, level, count = body.topic.strip(), body.level or user.level, body.count
+    draft = drafts.start(user.id, topic, count, lambda: ai.generate_deck(topic, level, count, avoid=avoid))
+    return drafts.state(draft)
+
+
+@router.get("/decks/draft")
+async def get_draft(user: User = Depends(current_user)):
+    return drafts.state(drafts.get(user.id))
+
+
+@router.delete("/decks/draft")
+async def delete_draft(user: User = Depends(current_user)):
+    return {"ok": drafts.discard(user.id)}
 
 
 @router.post("/decks")
@@ -195,6 +205,9 @@ async def create_deck(body: DeckIn, user: User = Depends(current_user), session:
         session.add(deck)
         await session.flush()
         added = await services.add_notes(session, user, deck, [n.model_dump() for n in body.notes])
+    current = drafts.get(user.id)
+    if current and current.status != "running":
+        drafts.discard(user.id)
     return {"id": deck.id, "added": len(added), "skipped_duplicates": len(body.notes) - len(added)}
 
 

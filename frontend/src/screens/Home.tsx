@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type DeckSummary, type Me } from "../api";
 import type { Nav } from "../App";
+import { DraftProgress, useDraft } from "../draft";
 
 export default function Home({ nav }: { nav: Nav }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -9,6 +10,7 @@ export default function Home({ nav }: { nav: Nav }) {
   const [quick, setQuick] = useState("");
   const [quickBusy, setQuickBusy] = useState(false);
   const [quickMsg, setQuickMsg] = useState("");
+  const { draft } = useDraft();
 
   const load = () =>
     Promise.all([api.me(), api.decks()])
@@ -127,7 +129,30 @@ export default function Home({ nav }: { nav: Nav }) {
         </button>
       </div>
 
-      {decks.length === 0 && (
+      {draft?.status === "running" && (
+        <button className="card draft-card" onClick={() => nav.push({ name: "new" })}>
+          <div className="deck-title">{draft.topic}</div>
+          <DraftProgress draft={draft} compact />
+        </button>
+      )}
+      {draft?.status === "done" && (
+        <button className="card draft-card ready" onClick={() => nav.push({ name: "new" })}>
+          <div className="deck-title">✅ Колода готова: {draft.title}</div>
+          <div className="deck-meta">
+            <span>{draft.notes.length} фраз · посмотреть и сохранить</span>
+          </div>
+        </button>
+      )}
+      {draft?.status === "error" && (
+        <button className="card draft-card" onClick={() => nav.push({ name: "new" })}>
+          <div className="deck-title">😕 Не получилось: {draft.topic}</div>
+          <div className="deck-meta">
+            <span>{draft.error} · попробовать ещё раз</span>
+          </div>
+        </button>
+      )}
+
+      {decks.length === 0 && !draft && (
         <button className="card dashed" onClick={() => nav.push({ name: "new" })}>
           ✨ Выбери тему, и ИИ составит карточки
         </button>

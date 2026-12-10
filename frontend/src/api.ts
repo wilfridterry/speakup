@@ -32,6 +32,17 @@ export type Me = {
 export type DeckSummary = Counts & { id: number; title: string; topic: string; size: number };
 export type DeckFull = Counts & { id: number; title: string; topic: string; notes: Note[] };
 export type Generated = { title: string; notes: NoteData[] };
+export type Draft = {
+  id: string;
+  topic: string;
+  count: number;
+  status: "running" | "done" | "error";
+  elapsed: number;
+  expected: number;
+  title: string;
+  notes: NoteData[];
+  error: string;
+};
 export type QueueItem = {
   card_id: number;
   direction: "recog" | "prod";
@@ -177,7 +188,9 @@ export const api = {
   decks: () => req<DeckSummary[]>("GET", "/decks"),
   deck: (id: number) => req<DeckFull>("GET", `/decks/${id}`),
   deleteDeck: (id: number) => req("DELETE", `/decks/${id}`),
-  generate: (topic: string, count: number) => req<Generated>("POST", "/decks/generate", { topic, count }),
+  generate: (topic: string, count: number) => req<Draft>("POST", "/decks/generate", { topic, count }),
+  draft: () => req<Draft | null>("GET", "/decks/draft"),
+  dropDraft: () => req("DELETE", "/decks/draft"),
   generateMore: (id: number, count: number) => req<Generated>("POST", `/decks/${id}/generate-more?count=${count}`),
   createDeck: (title: string, topic: string, notes: NoteData[]) =>
     req<{ id: number }>("POST", "/decks", { title, topic, notes }),

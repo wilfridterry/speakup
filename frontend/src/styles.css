@@ -248,3 +248,13 @@ table.fluency td { padding: 6px 4px; border-top: 1px solid color-mix(in srgb, va
 .insight.warn { border-left: 3px solid var(--hard); }
 .insight.tip { border-left: 3px solid var(--easy); }
 .insight.good { border-left: 3px solid var(--good); }
+
+.draft-progress { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.draft-progress.compact { gap: 4px; }
+.progress-track { height: 8px; background: var(--bg2); border-radius: 4px; overflow: hidden; }
+.draft-progress.compact .progress-track { height: 6px; }
+.progress-track i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width 0.25s linear; }
+.card.draft-card { text-align: left; gap: 8px; }
+.card.draft-card.ready { outline: 2px solid var(--accent); }
+.card.hint { gap: 8px; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) { .progress-track i { transition: none; } }
