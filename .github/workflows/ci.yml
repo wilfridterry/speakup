@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.14"
+      - run: uv sync --locked
+      - run: uv run pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build -t speakup:ci .
+      - name: Smoke test
+        run: |
+          docker run -d --name app -e SPEECH_ENABLED=false -p 8000:8000 speakup:ci
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/healthz && break; sleep 1; done
+          curl -sf http://localhost:8000/healthz
+          curl -sf -o /dev/null http://localhost:8000/

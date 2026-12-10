@@ -1,0 +1,7 @@
+speakup.queryguard.org {
+	encode zstd gzip
+	request_body {
+		max_size 5MB
+	}
+	reverse_proxy speakup-app:8000
+}

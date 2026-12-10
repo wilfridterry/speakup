@@ -1,0 +1,26 @@
+name: speakup
+
+services:
+  app:
+    build:
+      context: ..
+    container_name: speakup-app
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - data:/data
+    networks:
+      - proxy
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  data:
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-deploy_default}

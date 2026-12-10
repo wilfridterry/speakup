@@ -28,6 +28,12 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Anki-like English trainer", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 app.include_router(router)
 
+
+@app.get("/healthz", include_in_schema=False)
+async def healthz():
+    return {"ok": True}
+
+
 dist = settings.frontend_dist
 if dist.exists():
     app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
